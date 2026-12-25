@@ -218,6 +218,9 @@ final class WatchProgress: ObservableObject {
             bestScores: [:],
             progression: ProgressionState(),
             continueFrom: source,
+            // No scores, so a finished tier reads "complete" rather than
+            // naming a meaningless replay pick (see TierSuggesting.swift).
+            suggester: CompletionTierSuggester(),
             score: nil
         ))
         WidgetCenter.shared.reloadAllTimelines()
@@ -373,6 +376,14 @@ struct WatchTierListView: View {
 
     private var puzzles: [Puzzle] { watchLibrary.filter { $0.difficulty == tier } }
 
+    /// The same pick the Difficulty complication showed, so the screen it
+    /// opens leads with it.
+    private var suggestion: TierSuggestion? {
+        CompletionTierSuggester().suggest(TierContext(
+            tier: tier, library: watchLibrary, completed: progress.completed,
+            inProgress: progress.attempt.map { [$0.puzzleID] } ?? []))
+    }
+
     var body: some View {
         List {
             if puzzles.isEmpty {
@@ -380,6 +391,13 @@ struct WatchTierListView: View {
                     .font(.system(.caption, design: .rounded))
                     .foregroundStyle(.secondary)
             } else {
+                if let s = suggestion, let p = s.puzzle {
+                    Section(s.reason.label) {
+                        NavigationLink(value: WatchRoute.play(p.id)) {
+                            WatchPuzzleRow(puzzle: p, done: progress.completed.contains(p.id))
+                        }
+                    }
+                }
                 Section {
                     ForEach(puzzles) { p in
                         NavigationLink(value: WatchRoute.play(p.id)) {

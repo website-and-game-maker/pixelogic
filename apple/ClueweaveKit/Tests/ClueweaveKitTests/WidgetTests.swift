@@ -100,6 +100,47 @@ private let plib = [
         #expect(tierSuggestion(.max, plib, [], [:]) == nil)
     }
 
+    private func tctx(
+        _ t: Difficulty, _ done: Set<String>, _ best: [String: Int] = [:], _ open: [String] = []
+    ) -> TierContext {
+        TierContext(tier: t, library: plib, completed: done, bestScores: best, inProgress: open)
+    }
+
+    @Test func suggestersPreferAnUnfinishedBoardInTheTier() {
+        let s = ScoredTierSuggester().suggest(tctx(.easy, [], [:], ["m1", "e2"]))
+        #expect(s?.puzzle?.id == "e2" && s?.reason == .resume)
+        #expect(s?.link == .resume("e2"))
+        #expect(ScoredTierSuggester().suggest(tctx(.easy, [], [:], ["u-custom"]))?.reason == .next)
+        #expect(CompletionTierSuggester().suggest(tctx(.easy, ["e1", "e2"], [:], ["e1"]))?.reason == .resume)
+    }
+
+    @Test func phoneReplaysUntilNothingIsLeftToWin() {
+        let phone = ScoredTierSuggester()
+        #expect(phone.suggest(tctx(.easy, ["e1", "e2"], ["e1": 100, "e2": 40]))?.reason == .replay)
+        let maxed = phone.suggest(tctx(.easy, ["e1", "e2"], ["e1": 100, "e2": 100]))
+        #expect(maxed?.reason == .complete && maxed?.puzzle == nil)
+    }
+
+    @Test func watchSaysCompleteInsteadOfInventingAReplay() {
+        let watch = CompletionTierSuggester()
+        #expect(watch.suggest(tctx(.easy, ["e1"]))?.puzzle?.id == "e2")
+        let done = watch.suggest(tctx(.easy, ["e1", "e2"]))
+        #expect(done?.reason == .complete && done?.puzzle == nil)
+        #expect(watch.suggest(tctx(.max, [])) == nil)
+
+        let snap = makeWidgetSnapshot(library: plib, completed: ["e1", "e2"], suggester: watch)
+        #expect(snap.tier(.easy)?.headline == "Tier complete")
+    }
+
+    @Test func tierSnapshotCarriesTheResumeLinkAndToleratesUnknownReasons() throws {
+        let snap = makeWidgetSnapshot(library: plib, completed: [], inProgress: ["m2"])
+        #expect(snap.tier(.medium)?.suggestionLink == .resume("m2"))
+
+        let json = #"{"tier":"easy","solved":2,"total":2,"suggestionID":"e1","suggestionTitle":"e1","suggestionReason":"future"}"#
+        let t = try JSONDecoder().decode(TierSnapshot.self, from: Data(json.utf8))
+        #expect(t.suggestionReason == nil && t.reason == .replay)
+    }
+
     @Test func snapshotSummarisesTheSave() {
         let snap = makeWidgetSnapshot(
             library: plib,

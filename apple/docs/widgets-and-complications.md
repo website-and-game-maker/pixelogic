@@ -43,7 +43,7 @@ extension has never heard of.
 | `score` | 0–1600 Clueweave Score. `nil` on the watch, which keeps no scores. |
 | `solved` / `total` | Library completion. |
 | `workingTier` | Where the progression model currently has you. |
-| `tiers` | Per-difficulty counts + `tierSuggestion` for that tier. |
+| `tiers` | Per-difficulty counts + the `TierSuggesting` pick and its reason. |
 | `continueEntry` | The most recently saved unfinished board, with its marks. |
 | `recommendation` | `recommend()`, excluding the board you're already on. |
 
@@ -57,13 +57,35 @@ The ring is **correctly filled cells ÷ cells the finished picture fills**, not
 show a player who never crosses at ~40% on a solved board. This one reaches
 exactly 1.0 when the puzzle is solved, and a wrong fill simply doesn't count.
 
-### `tierSuggestion`
+### Tier suggestions — `TierSuggesting`
 
-What a per-difficulty widget offers: **first unsolved in curriculum order**
-within the tier; once the tier is finished, the puzzle with **the most score
-left to win**. That second branch reuses `recommend()`'s own gain formula
-(`(100 − best) × tier weight × badge multiplier`), so the two can never
-disagree about what "worth replaying" means.
+What a per-difficulty widget, complication or tier screen puts forward is one
+protocol, `TierSuggesting` (`ClueweaveKit/TierSuggesting.swift`), so the widget
+and the screen it opens always ask the same question the same way. Each pick
+carries a **reason**, which is the label above it:
+
+| Step | Reason | Label |
+|---|---|---|
+| An unfinished board in this tier (most recent first) | `resume` | Continue |
+| First unsolved in curriculum order | `next` | Next up |
+| Tier finished: most score left to win | `replay` | Most score left to win |
+| Tier finished, nothing to offer | `complete` | Tier complete |
+
+Two strategies, because the devices know different things:
+
+- **`ScoredTierSuggester`** (phone): resume → next → replay. Replay reuses
+  `recommend()`'s gain formula (`(100 − best) × tier weight × badge
+  multiplier`), so the two can never disagree about what "worth replaying"
+  means. If every puzzle is already at 100 it says `complete`.
+- **`CompletionTierSuggester`** (watch): resume → next → `complete`. The watch
+  keeps no scores, so every finished puzzle would tie and a "replay" pick would
+  just be the tier's first puzzle forever.
+
+A `resume` pick links with `clueweave://resume/<id>`, never `puzzle`, for the
+stale-widget reason under Deep links. Only library puzzles in the tier count;
+custom and generated boards stay on the Continue widget. `TierSnapshot` stores
+the reason tolerantly: an unknown value from a newer app reads as nil and is
+inferred (next, else replay), the way pre-protocol apps picked.
 
 ## Deep links
 

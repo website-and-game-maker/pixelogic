@@ -18,9 +18,7 @@ struct TierView: View {
 
     /// The same suggestion the widget showed, recomputed here so the screen
     /// cannot disagree with the complication that opened it.
-    private var suggestion: Puzzle? {
-        tierSuggestion(tier, library, app.store.data.completed, app.store.data.bestScores)
-    }
+    private var suggestion: TierSuggestion? { app.store.tierSuggestion(for: tier) }
 
     private var solvedCount: Int {
         tierPuzzles.filter { app.store.isCompleted($0.id) }.count
@@ -30,10 +28,9 @@ struct TierView: View {
         ScrollView {
             VStack(spacing: 20) {
                 header
-                if let pick = suggestion {
+                if let s = suggestion, let pick = s.puzzle {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(solvedCount == tierPuzzles.count
-                             ? "Most score left to win" : "Next up")
+                        Text(s.reason.label)
                             .font(.system(.caption, design: .rounded, weight: .heavy))
                             .foregroundStyle(Theme.inkSoft)
                         NavigationLink(value: Route.play(pick.id)) {

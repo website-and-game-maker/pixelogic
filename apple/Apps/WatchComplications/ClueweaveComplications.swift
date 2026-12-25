@@ -333,7 +333,7 @@ struct WatchTierView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(tier.displayName.uppercased())
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
-                Text(stats?.suggestionTitle ?? "Nothing here yet")
+                Text(stats?.headline ?? "Nothing here yet")
                     .font(.system(.caption, design: .rounded, weight: .heavy))
                     .lineLimit(1)
                 Gauge(value: stats?.fraction ?? 0) { Text(countText) }
