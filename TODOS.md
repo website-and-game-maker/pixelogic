@@ -99,8 +99,9 @@ Shipped in this change:
 
 Two design calls worth re-litigating if they feel wrong:
 
-- **`tierSuggestion`**: first unsolved in curriculum order, else the puzzle with
-  the most score left to win (same gain formula as `recommend()`'s last branch).
+- **Tier suggestions** — settled 2026-12-25: a `TierSuggesting` protocol with a
+  phone strategy (resume → next → most score left) and a watch strategy
+  (resume → next → "Tier complete"). See the doc. Not compiled yet.
 - **Watch rectangular fallback**: continue → recommendation → app name. Never
   blank: rectangular is the most valuable slot on the face.
 

@@ -131,19 +131,42 @@ public struct TierSnapshot: Codable, Sendable, Equatable {
     public var tier: Difficulty
     public var solved: Int
     public var total: Int
-    /// What `tierSuggestion` says to play in this tier right now (nil = tier empty).
+    /// What the publishing device's `TierSuggesting` put forward for this tier.
+    /// Both nil when the tier is complete with nothing to offer, or empty.
     public var suggestionID: String?
     public var suggestionTitle: String?
+    /// Why it was put forward. nil in a snapshot written before this field
+    /// existed, or with a reason this build doesn't know; `reason` infers one.
+    public var suggestionReason: TierSuggestionReason?
 
     public init(
         tier: Difficulty, solved: Int, total: Int,
-        suggestionID: String? = nil, suggestionTitle: String? = nil
+        suggestionID: String? = nil, suggestionTitle: String? = nil,
+        suggestionReason: TierSuggestionReason? = nil
     ) {
         self.tier = tier
         self.solved = solved
         self.total = total
         self.suggestionID = suggestionID
         self.suggestionTitle = suggestionTitle
+        self.suggestionReason = suggestionReason
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case tier, solved, total, suggestionID, suggestionTitle, suggestionReason
+    }
+
+    /// Tolerant like the rest of the snapshot: a reason added by a newer app
+    /// reads as nil here instead of failing the tier (and with it the widget).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tier = try c.decode(Difficulty.self, forKey: .tier)
+        solved = (try? c.decodeIfPresent(Int.self, forKey: .solved)) ?? 0
+        total = (try? c.decodeIfPresent(Int.self, forKey: .total)) ?? 0
+        suggestionID = (try? c.decodeIfPresent(String.self, forKey: .suggestionID)) ?? nil
+        suggestionTitle = (try? c.decodeIfPresent(String.self, forKey: .suggestionTitle)) ?? nil
+        suggestionReason = ((try? c.decodeIfPresent(String.self, forKey: .suggestionReason)) ?? nil)
+            .flatMap(TierSuggestionReason.init(rawValue:))
     }
 
     public var fraction: Double {
@@ -153,6 +176,28 @@ public struct TierSnapshot: Codable, Sendable, Equatable {
 
     public var isComplete: Bool { total > 0 && solved >= total }
     public var link: ClueweaveLink { .tier(tier) }
+
+    /// The reason to label the suggestion with. Older snapshots carry none, so
+    /// it is inferred the way those apps picked: next, else replay.
+    public var reason: TierSuggestionReason? {
+        if let r = suggestionReason { return r }
+        guard suggestionID != nil else { return isComplete ? .complete : nil }
+        return isComplete ? .replay : .next
+    }
+
+    /// Where tapping the suggestion goes, on families that allow a second
+    /// target. nil when there is nothing to open.
+    public var suggestionLink: ClueweaveLink? {
+        guard let id = suggestionID else { return nil }
+        return reason == .resume ? .resume(id) : .puzzle(id)
+    }
+
+    /// The one line a small or accessory family has room for.
+    public var headline: String {
+        if let title = suggestionTitle { return title }
+        if reason == .complete { return TierSuggestionReason.complete.label }
+        return "Nothing here yet"
+    }
 }
 
 public struct RecommendationSnapshot: Codable, Sendable, Equatable {
@@ -267,54 +312,33 @@ public struct ContinueSource: Sendable {
     }
 }
 
-/// What a per-difficulty widget/complication offers for one tier.
-///
-/// First unsolved puzzle in curriculum order, so the tier badge is always a
-/// live "here's your next one" rather than a static label. Once the tier is
-/// finished it switches to the puzzle with the most score left to win — the
-/// same gain formula `recommend()` uses when the whole library is solved, so
-/// the two can never disagree about what "worth replaying" means.
-public func tierSuggestion(
-    _ tier: Difficulty,
-    _ library: [Puzzle],
-    _ completed: Set<String>,
-    _ bestScores: [String: Int]
-) -> Puzzle? {
-    let ordered = curriculumOrder(library).filter { $0.difficulty == tier }
-    guard !ordered.isEmpty else { return nil }
-    if let next = ordered.first(where: { !completed.contains($0.id) }) { return next }
-
-    var best: (puzzle: Puzzle, gain: Double)?
-    for p in ordered {
-        let gain = Double(100 - (bestScores[p.id] ?? 0))
-            * p.difficulty.weight
-            * badgeWeightMultiplier(puzzleBadges(p))
-        if best == nil || gain > best!.gain {  // ties keep the earlier (lower) index
-            best = (p, gain)
-        }
-    }
-    return best?.puzzle
-}
-
 public func makeWidgetSnapshot(
     library: [Puzzle],
     completed: Set<String>,
     bestScores: [String: Int] = [:],
     progression: ProgressionState = ProgressionState(),
     continueFrom: ContinueSource? = nil,
+    inProgress: [String]? = nil,
+    suggester: any TierSuggesting = ScoredTierSuggester(),
     score: Int? = nil,
     now: Date = Date()
 ) -> WidgetSnapshot {
+    // Unfinished boards, most recent first. Defaults to just the Continue
+    // board, which is all the watch has.
+    let unfinished = inProgress ?? continueFrom.map { [$0.puzzle.id] } ?? []
     let tiers: [TierSnapshot] = Difficulty.ordered.compactMap { tier in
         let inTier = library.filter { $0.difficulty == tier }
         guard !inTier.isEmpty else { return nil }
-        let suggestion = tierSuggestion(tier, library, completed, bestScores)
+        let suggestion = suggester.suggest(TierContext(
+            tier: tier, library: library, completed: completed,
+            bestScores: bestScores, inProgress: unfinished))
         return TierSnapshot(
             tier: tier,
             solved: inTier.filter { completed.contains($0.id) }.count,
             total: inTier.count,
-            suggestionID: suggestion?.id,
-            suggestionTitle: suggestion?.title
+            suggestionID: suggestion?.puzzle?.id,
+            suggestionTitle: suggestion?.puzzle?.title,
+            suggestionReason: suggestion?.reason
         )
     }
 

@@ -138,7 +138,7 @@ struct TierWidgetView: View {
                 Text(tier.displayName.uppercased())
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                     .foregroundStyle(.secondary)
-                Text(stats?.suggestionTitle ?? "Nothing here yet")
+                Text(stats?.headline ?? "Nothing here yet")
                     .font(.system(.caption, design: .rounded, weight: .heavy))
                     .lineLimit(1)
                 HStack(spacing: 4) {
@@ -175,7 +175,7 @@ struct TierWidgetView: View {
             Text(tier.displayName)
                 .font(.system(.caption, design: .rounded, weight: .heavy))
                 .foregroundStyle(accent)
-            Text(stats?.suggestionTitle ?? "—")
+            Text(stats?.headline ?? "—")
                 .font(.system(.caption2, design: .rounded))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -200,13 +200,14 @@ struct TierWidgetView: View {
                 Text(tier.displayName)
                     .font(.system(.title3, design: .rounded, weight: .heavy))
                     .foregroundStyle(accent)
-                if let s = stats, let id = s.suggestionID, let title = s.suggestionTitle {
+                if let s = stats, let link = s.suggestionLink, let title = s.suggestionTitle {
                     // A medium widget supports several tap targets, so the
                     // suggestion gets its own — the tier link stays the
-                    // background tap (`widgetURL`).
-                    Link(destination: ClueweaveLink.puzzle(id).url) {
+                    // background tap (`widgetURL`). An unfinished board links
+                    // with `resume`, so a stale widget can't restart it.
+                    Link(destination: link.url) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(s.isComplete ? "Most score left to win" : "Next up")
+                            Text(s.reason?.label ?? "Next up")
                                 .font(.system(size: 10, weight: .heavy, design: .rounded))
                                 .foregroundStyle(.secondary)
                             Text(title)
@@ -219,6 +220,10 @@ struct TierWidgetView: View {
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(accent)
                     }
+                } else if let s = stats, s.isComplete {
+                    Label("Tier complete", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(accent)
                 } else {
                     Text("No puzzles at this difficulty yet.")
                         .font(.system(.caption, design: .rounded))

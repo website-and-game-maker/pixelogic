@@ -482,6 +482,26 @@ public final class PlayerStore: @unchecked Sendable {
             .first?.1
     }
 
+    /// Ids of every unfinished board, most recently saved first, with the same
+    /// id tie-break as `latestContinue` so the two never disagree.
+    public var inProgressByRecency: [String] {
+        data.inProgress
+            .map { ($0.key, $0.value.updatedAt ?? .distantPast) }
+            .sorted { a, b in a.1 == b.1 ? a.0 < b.0 : a.1 > b.1 }
+            .map(\.0)
+    }
+
+    /// The phone's suggestion for one tier — the exact pick the Difficulty
+    /// widget shows, so the tier screen it opens cannot disagree with it.
+    public func tierSuggestion(
+        for tier: Difficulty,
+        suggester: any TierSuggesting = ScoredTierSuggester()
+    ) -> TierSuggestion? {
+        suggester.suggest(TierContext(
+            tier: tier, library: library, completed: data.completed,
+            bestScores: data.bestScores, inProgress: inProgressByRecency))
+    }
+
     public func widgetSnapshot(resolve: (String) -> Puzzle?, now: Date = Date()) -> WidgetSnapshot {
         makeWidgetSnapshot(
             library: library,
@@ -489,6 +509,8 @@ public final class PlayerStore: @unchecked Sendable {
             bestScores: data.bestScores,
             progression: data.progression,
             continueFrom: latestContinue(resolve: resolve),
+            inProgress: inProgressByRecency,
+            suggester: ScoredTierSuggester(),
             score: clueweaveScore,
             now: now
         )

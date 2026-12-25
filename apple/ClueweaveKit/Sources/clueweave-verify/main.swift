@@ -535,6 +535,40 @@ check(tierSuggestion(.easy, plib, ["e1", "e2"], [:])?.id == "e1",
       "ties in a finished tier keep the earlier curriculum index")
 check(tierSuggestion(.max, plib, [], [:]) == nil, "an empty tier suggests nothing")
 
+// TierSuggesting: phone and watch strategies, both resume-first
+let scored = ScoredTierSuggester()
+let wrist = CompletionTierSuggester()
+func tctx(_ t: Difficulty, _ done: Set<String>, _ best: [String: Int] = [:], _ open: [String] = []) -> TierContext {
+    TierContext(tier: t, library: plib, completed: done, bestScores: best, inProgress: open)
+}
+let tsResume = scored.suggest(tctx(.easy, [], [:], ["m1", "e2"]))
+check(tsResume?.puzzle?.id == "e2" && tsResume?.reason == .resume,
+      "an unfinished board in the tier comes first, other tiers' boards are ignored")
+check(tsResume?.link == .resume("e2"), "a resume pick links with resume, not puzzle")
+check(scored.suggest(tctx(.easy, [], [:], ["u-custom"]))?.reason == .next,
+      "a non-library board never becomes a tier suggestion")
+check(scored.suggest(tctx(.easy, ["e1"]))?.puzzle?.id == "e2", "phone walks the tier")
+check(scored.suggest(tctx(.easy, ["e1", "e2"], ["e1": 100, "e2": 40]))?.reason == .replay,
+      "phone offers a replay once the tier is done")
+let allMax = scored.suggest(tctx(.easy, ["e1", "e2"], ["e1": 100, "e2": 100]))
+check(allMax?.reason == .complete && allMax?.puzzle == nil,
+      "phone says complete when no score is left to win")
+let wristDone = wrist.suggest(tctx(.easy, ["e1", "e2"]))
+check(wristDone?.reason == .complete && wristDone?.puzzle == nil,
+      "watch never invents a replay pick without scores")
+check(wrist.suggest(tctx(.easy, ["e1"]))?.puzzle?.id == "e2", "watch walks the tier")
+check(wrist.suggest(tctx(.max, [])) == nil, "an empty tier suggests nothing on the watch either")
+
+let wristSnap = makeWidgetSnapshot(library: plib, completed: ["e1", "e2"], suggester: wrist)
+check(wristSnap.tier(.easy)?.reason == .complete && wristSnap.tier(.easy)?.headline == "Tier complete",
+      "a finished tier on the watch reads Tier complete")
+let resumeSnap = makeWidgetSnapshot(library: plib, completed: [], inProgress: ["m2"])
+check(resumeSnap.tier(.medium)?.suggestionLink == .resume("m2"), "snapshot carries the resume pick")
+let legacyTier = try! JSONDecoder().decode(TierSnapshot.self, from: Data(
+    #"{"tier":"easy","solved":2,"total":2,"suggestionID":"e1","suggestionTitle":"e1","suggestionReason":"future"}"#.utf8))
+check(legacyTier.suggestionReason == nil && legacyTier.reason == .replay,
+      "an unknown reason decodes as nil and is inferred, never blanking the tier")
+
 let wsSnap = makeWidgetSnapshot(
     library: plib,
     completed: ["e1"],
